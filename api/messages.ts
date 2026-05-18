@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { requireGet } from "../server/http.ts";
-import { getPrisma } from "../server/prisma.ts";
+import { requireGet } from "../server/http";
+import { getPrisma } from "../server/prisma";
 
 const dbReadTimeoutMs = Number(process.env.DB_READ_TIMEOUT_MS || process.env.DB_TIMEOUT_MS || 1200);
 const maxHistoryMessages = Number(process.env.MAX_HISTORY_MESSAGES || 50);

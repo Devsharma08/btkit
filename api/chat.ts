@@ -1,8 +1,8 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { createLocalBtkitReply, createUniversityPrompt } from "../server/btkitPrompt.ts";
-import { requirePost } from "../server/http.ts";
-import { getPrisma } from "../server/prisma.ts";
+import { createLocalBtkitReply, createUniversityPrompt } from "../server/btkitPrompt";
+import { requirePost } from "../server/http";
+import { getPrisma } from "../server/prisma";
 
 const apiKey = process.env.GEMINI_API_KEY;
 const modelName = process.env.GEMINI_MODEL || "gemini-flash-lite-latest";
