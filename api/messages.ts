@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { requireGet } from "../server/http";
-import { getPrisma } from "../server/prisma";
+import { requireGet } from "../server/http.js";
+import { getPrisma } from "../server/prisma.js";
 
 const dbReadTimeoutMs = Number(process.env.DB_READ_TIMEOUT_MS || process.env.DB_TIMEOUT_MS || 1200);
 const maxHistoryMessages = Number(process.env.MAX_HISTORY_MESSAGES || 50);
@@ -21,7 +21,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     const prisma = await getPrisma();
-    const messages = await withTimeout(
+    const messages = await withTimeout<unknown[]>(
       prisma.chat.findMany({
         orderBy: { createdAt: "desc" },
         take: maxHistoryMessages,
@@ -30,7 +30,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       "Chat history read",
     );
 
-    return res.status(200).json([...messages].reverse());
+    return res.status(200).json(messages.slice().reverse());
   } catch (error: any) {
     console.warn("[DB Fallback] Chat history unavailable (Database unreachable)");
     return res.status(200).json([]);
