@@ -15,8 +15,8 @@ import { ChatWidget } from "./components/ChatWidget";
 
 
 const quickStats = [
-  ["7", "B.Tech programs"],
-  ["90%+", "Eligible placements"],
+  ["15", "Total courses taught"],
+  ["90%+", "Eligible placed (2024-25)"],
   ["1986", "Established"],
   ["Dwarahat", "Uttarakhand"],
 ];
@@ -234,7 +234,7 @@ function Home() {
               <details style={{ background: 'var(--paper)', padding: '1.5rem', borderRadius: '8px', border: '1px solid var(--line)', cursor: 'pointer' }}>
                 <summary style={{ fontWeight: 800, fontSize: '1.2rem', outline: 'none' }}>How is the placement scenario?</summary>
                 <ul style={{ marginTop: '1rem', color: 'var(--muted)', lineHeight: '1.6', paddingLeft: '1.5rem', listStyleType: 'disc' }}>
-                  <li>Over 90% of eligible students are placed.</li>
+                  <li>More than 90% of eligible students placed as per 2024-25 official data.</li>
                   <li>Packages range from 2.3 LPA to 11.5 LPA.</li>
                   <li>Highest package in 2024 was 11.5 LPA offered by BEL.</li>
                   <li>Top recruiters include BEL, TCS, Wipro, Infosys, and HCL.</li>
