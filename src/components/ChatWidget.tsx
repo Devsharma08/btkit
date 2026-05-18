@@ -156,6 +156,9 @@ export function ChatWidget() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const messagesRef = useRef<HTMLDivElement | null>(null);
+  const hasActiveStream = messages.some(
+    (message) => message.sender === "bot" && message.id.startsWith("stream-"),
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -200,16 +203,6 @@ export function ChatWidget() {
   };
 
   const sendStreamingMessage = async (trimmed: string, optimisticMessage: ChatMessage) => {
-    const botMessageId = `stream-${Date.now()}`;
-    const streamingBotMessage: ChatMessage = {
-      id: botMessageId,
-      message: "",
-      sender: "bot",
-      createdAt: new Date().toISOString(),
-    };
-
-    setMessages((current) => [...current, streamingBotMessage]);
-
     const response = await fetch("/api/chat", {
       method: "POST",
       headers: {
@@ -224,9 +217,20 @@ export function ChatWidget() {
       return;
     }
 
+    const botMessageId = `stream-${Date.now()}`;
+    const streamingBotMessage: ChatMessage = {
+      id: botMessageId,
+      message: "",
+      sender: "bot",
+      createdAt: new Date().toISOString(),
+    };
+
+    setMessages((current) => [...current, streamingBotMessage]);
+
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
+    let receivedFirstToken = false;
 
     while (true) {
       const { done, value } = await reader.read();
@@ -248,13 +252,15 @@ export function ChatWidget() {
         }
 
         if (parsed.event === "token" && typeof parsed.data.text === "string") {
+          const tokenText = parsed.data.text;
           setMessages((current) =>
             current.map((message) =>
               message.id === botMessageId
-                ? { ...message, message: `${message.message}${parsed.data.text as string}` }
+                ? { ...message, message: receivedFirstToken ? `${message.message}${tokenText}` : tokenText }
                 : message,
             ),
           );
+          receivedFirstToken = true;
         }
 
         if (parsed.event === "done" && parsed.data.botMessage) {
@@ -263,6 +269,16 @@ export function ChatWidget() {
             current.map((message) => (message.id === botMessageId ? botMessage : message)),
           );
         }
+      }
+    }
+
+    if (buffer.trim()) {
+      const parsed = parseSseEvent(buffer);
+      if (parsed?.event === "done" && parsed.data.botMessage) {
+        const botMessage = parsed.data.botMessage as ChatMessage;
+        setMessages((current) =>
+          current.map((message) => (message.id === botMessageId ? botMessage : message)),
+        );
       }
     }
   };
@@ -346,7 +362,7 @@ export function ChatWidget() {
                 </article>
               ))
             )}
-            {loading ? (
+            {loading && !hasActiveStream ? (
               <article className="message bot typing">
                 <Loader2 size={16} aria-hidden="true" />
                 Thinking

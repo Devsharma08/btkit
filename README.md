@@ -34,8 +34,8 @@ RESPONSE_CACHE_MAX_ENTRIES="500"
 MAX_MESSAGE_CHARS="1200"
 MAX_HISTORY_MESSAGES="50"
 DB_TIMEOUT_MS="1200"
-STREAM_CHUNK_SIZE="80"
-STREAM_CHUNK_DELAY_MS="0"
+STREAM_CHUNK_SIZE="32"
+STREAM_CHUNK_DELAY_MS="18"
 ```
 
 No frontend environment variables are required. Keep secrets server-side, and do not add a `VITE_` prefix to private keys because Vite exposes those values to browser code.

@@ -15,8 +15,8 @@ const geminiMaxCallsPerHour = Number(process.env.GEMINI_MAX_CALLS_PER_HOUR || 30
 const geminiQuotaCooldownMs = Number(process.env.GEMINI_QUOTA_COOLDOWN_MS || 1000 * 60 * 15);
 const maxMessageChars = Number(process.env.MAX_MESSAGE_CHARS || 1200);
 const dbWriteTimeoutMs = Number(process.env.DB_WRITE_TIMEOUT_MS || process.env.DB_TIMEOUT_MS || 1200);
-const streamChunkSize = Math.max(16, Number(process.env.STREAM_CHUNK_SIZE || 80));
-const streamChunkDelayMs = Math.max(0, Number(process.env.STREAM_CHUNK_DELAY_MS || 0));
+const streamChunkSize = Math.min(48, Math.max(12, Number(process.env.STREAM_CHUNK_SIZE || 32)));
+const streamChunkDelayMs = Math.min(60, Math.max(10, Number(process.env.STREAM_CHUNK_DELAY_MS || 18)));
 const genAI = apiKey ? new GoogleGenerativeAI(apiKey) : null;
 
 type AnswerSource = "cache" | "local" | "gemini";
@@ -182,11 +182,21 @@ async function saveChatMessage(message: string, sender: "user" | "bot") {
 
 function writeSse(res: VercelResponse, event: string, data: unknown) {
   const streamRes = res as unknown as {
+    flush?: () => void;
     write: (chunk: string) => void;
   };
 
   streamRes.write(`event: ${event}\n`);
   streamRes.write(`data: ${JSON.stringify(data)}\n\n`);
+  streamRes.flush?.();
+}
+
+function flushSseHeaders(res: VercelResponse) {
+  const streamRes = res as unknown as {
+    flushHeaders?: () => void;
+  };
+
+  streamRes.flushHeaders?.();
 }
 
 function endSse(res: VercelResponse) {
@@ -217,6 +227,13 @@ function sanitizeBotReply(reply: string) {
     .replace(/[ \t]+$/gm, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+function sanitizeStreamChunk(chunk: string) {
+  return chunk
+    .replace(/(^|\n)\s*\*\s+/g, "$1- ")
+    .replace(/\*\*/g, "")
+    .replace(/\*/g, "");
 }
 
 async function streamReply(res: VercelResponse, reply: string) {
@@ -255,6 +272,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     let answerSource: AnswerSource = "local";
     let cacheHit = false;
     let localConfidence = 0;
+    let streamedReply = false;
     let localAssessment: LocalAssessment | null = null;
     const getLocalAssessment = () => {
       localAssessment ??= assessLocalAnswer(message);
@@ -266,6 +284,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       res.setHeader("Cache-Control", "no-cache, no-transform");
       res.setHeader("Connection", "keep-alive");
       res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+      res.setHeader("Vary", "Accept");
+      res.setHeader("X-Accel-Buffering", "no");
+      flushSseHeaders(res);
       writeSse(res, "meta", { userMessage });
     }
 
@@ -308,8 +329,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             });
 
             recordGeminiCall();
-            const result = await model.generateContent(prompt);
-            botReply = sanitizeBotReply(result.response.text());
+            if (wantsStream) {
+              const result = await model.generateContentStream(prompt);
+              let streamedRawReply = "";
+
+              for await (const chunk of result.stream) {
+                const text = chunk.text();
+                if (!text) continue;
+
+                streamedRawReply += text;
+                const visibleText = sanitizeStreamChunk(text);
+                if (visibleText) {
+                  streamedReply = true;
+                  writeSse(res, "token", { text: visibleText });
+                }
+              }
+
+              botReply = sanitizeBotReply(streamedRawReply || (await result.response).text());
+            } else {
+              const result = await model.generateContent(prompt);
+              botReply = sanitizeBotReply(result.response.text());
+            }
+
             answerSource = "gemini";
             usedFallback = false;
             break;
@@ -343,7 +384,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       setCachedAnswer(message, botReply, answerSource);
     }
 
-    if (wantsStream) {
+    if (wantsStream && !streamedReply) {
       await streamReply(res, botReply);
     }
 
